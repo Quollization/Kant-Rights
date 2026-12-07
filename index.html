@@ -78,6 +78,8 @@ a { color: var(--gold); }
 .section .head, .section .copy { padding: 1rem 1.15rem; border-radius: .75rem; background: rgba(15, 10, 6, .82); box-shadow: 0 8px 26px rgba(0, 0, 0, .28); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
 .loc { margin: 0 0 .4rem; font: 500 .72rem/1.4 var(--caps); letter-spacing: .26em; text-transform: uppercase; color: var(--dim); }
 h2 { margin: 0 0 1rem; font: 400 clamp(2rem, 6vw, 2.7rem)/1.05 var(--black); color: var(--gold-hi); text-wrap: balance; }
+.tech-text { position: relative; color: transparent; user-select: none; --tech-ink: var(--gold-hi); --tech-accent: var(--gold); }
+.tech-text-canvas { position: absolute; inset: 0; z-index: 1; display: block; width: 100%; height: 100%; pointer-events: none; }
 p { margin: 0 0 1rem; max-width: 60ch; }
 .rows { list-style: none; margin: 1.25rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); column-gap: 2rem; }
 .rows li { padding: .85rem 0; }
@@ -417,40 +419,151 @@ p { margin: 0 0 1rem; max-width: 60ch; }
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
   window.addEventListener("resize", fit);
 
-  /* Tech text: headings decode from random glyphs when they scroll into view, and again on hover. */
-  var GLYPHS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<>/[]{}#%&*+=";
-  function setup(el) {
-    var final = el.textContent.trim();
-    el.setAttribute("data-text", final);
-    el.innerHTML = '<span class="sr"></span><span aria-hidden="true"></span>';
-    el.firstChild.textContent = final;
-    el.lastChild.textContent = final;
-  }
-  function decode(el) {
-    if (reduce) return;
-    var final = el.getAttribute("data-text"), vis = el.lastChild, len = final.length;
-    var start = performance.now(), dur = 600 + len * 28;
-    if (el._raf) cancelAnimationFrame(el._raf);
-    function tick(now) {
-      var p = Math.min(1, (now - start) / dur), shown = Math.floor(p * len), out = "";
-      for (var i = 0; i < len; i++) {
-        var ch = final.charAt(i);
-        out += (ch === " " || i < shown) ? ch : GLYPHS.charAt((Math.random() * GLYPHS.length) | 0);
+  /* TechText: reveal dashed letter outlines around the pointer. */
+  function setupTechText(el) {
+    var text = el.textContent.trim();
+    var canvas = document.createElement("canvas");
+    canvas.className = "tech-text-canvas";
+    canvas.setAttribute("aria-hidden", "true");
+    var ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    el.textContent = text;
+    el.appendChild(canvas);
+    el.classList.add("tech-text");
+
+    var scratch = document.createElement("canvas");
+    var scratchCtx = scratch.getContext("2d");
+    if (!scratchCtx) return;
+    var lines = [];
+    var pointer = null;
+    var width = 0, height = 0, dpr = 1, fontSize = 32, lineHeight = 34;
+    var ink = "#f0dca3", accent = "#d6b872";
+
+    function measure() {
+      var bounds = el.getBoundingClientRect();
+      if (!bounds.width || !bounds.height) return;
+      width = bounds.width;
+      height = bounds.height;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.ceil(width * dpr);
+      canvas.height = Math.ceil(height * dpr);
+      scratch.width = canvas.width;
+      scratch.height = canvas.height;
+
+      var style = window.getComputedStyle(el);
+      ctx.font = style.font;
+      scratchCtx.font = style.font;
+      fontSize = parseFloat(style.fontSize) || 32;
+      lineHeight = parseFloat(style.lineHeight) || fontSize * 1.05;
+      ink = style.getPropertyValue("--tech-ink").trim() || "#f0dca3";
+      accent = style.getPropertyValue("--tech-accent").trim() || "#d6b872";
+      if ("letterSpacing" in ctx) {
+        ctx.letterSpacing = style.letterSpacing;
+        scratchCtx.letterSpacing = style.letterSpacing;
       }
-      vis.textContent = p < 1 ? out : final;
-      if (p < 1) el._raf = requestAnimationFrame(tick);
+
+      lines = [];
+      var textNode = el.firstChild;
+      var range = document.createRange();
+      var matcher = /\S+/g, match;
+      while ((match = matcher.exec(text))) {
+        range.setStart(textNode, match.index);
+        range.setEnd(textNode, match.index + match[0].length);
+        var rect = range.getBoundingClientRect();
+        var top = Math.round(rect.top - bounds.top);
+        var line = lines.find(function (item) { return item.top === top; });
+        if (!line) {
+          line = { top: top, words: [] };
+          lines.push(line);
+        }
+        line.words.push({ text: match[0], x: rect.left - bounds.left });
+      }
+      lines.sort(function (a, b) { return a.top - b.top; });
+      draw();
     }
-    el._raf = requestAnimationFrame(tick);
+
+    function drawText(target, outline) {
+      target.font = window.getComputedStyle(el).font;
+      target.textBaseline = "alphabetic";
+      target.fillStyle = ink;
+      target.strokeStyle = ink;
+      target.lineWidth = Math.max(1.25, fontSize * 0.035);
+      target.lineJoin = "round";
+      target.setLineDash(outline ? [4, 3] : []);
+      lines.forEach(function (line) {
+        var metrics = target.measureText("Hg");
+        var ascent = metrics.actualBoundingBoxAscent || fontSize * 0.8;
+        var baseline = line.top + (lineHeight - fontSize) / 2 + ascent;
+        line.words.forEach(function (word) {
+          if (outline) target.strokeText(word.text, word.x, baseline);
+          else target.fillText(word.text, word.x, baseline);
+        });
+      });
+      target.setLineDash([]);
+    }
+
+    function draw() {
+      if (!width || !height) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      drawText(ctx, false);
+      if (!pointer) return;
+
+      var radius = Math.max(72, Math.min(150, fontSize * 2.2));
+      var mask = ctx.createRadialGradient(pointer.x, pointer.y, radius * 0.08, pointer.x, pointer.y, radius);
+      mask.addColorStop(0, "rgba(0,0,0,0.96)");
+      mask.addColorStop(0.58, "rgba(0,0,0,0.82)");
+      mask.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.fillStyle = mask;
+      ctx.fillRect(0, 0, width, height);
+      ctx.globalCompositeOperation = "source-over";
+
+      scratchCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      scratchCtx.clearRect(0, 0, width, height);
+      drawText(scratchCtx, true);
+      var reveal = scratchCtx.createRadialGradient(pointer.x, pointer.y, radius * 0.08, pointer.x, pointer.y, radius);
+      reveal.addColorStop(0, "rgba(255,255,255,1)");
+      reveal.addColorStop(0.58, "rgba(255,255,255,0.82)");
+      reveal.addColorStop(1, "rgba(255,255,255,0)");
+      scratchCtx.globalCompositeOperation = "destination-in";
+      scratchCtx.fillStyle = reveal;
+      scratchCtx.fillRect(0, 0, width, height);
+      scratchCtx.globalCompositeOperation = "source-over";
+      ctx.drawImage(scratch, 0, 0, width, height);
+
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(pointer.x, pointer.y, 8, 0, Math.PI * 2);
+      ctx.moveTo(pointer.x - 12, pointer.y);
+      ctx.lineTo(pointer.x - 5, pointer.y);
+      ctx.moveTo(pointer.x + 5, pointer.y);
+      ctx.lineTo(pointer.x + 12, pointer.y);
+      ctx.moveTo(pointer.x, pointer.y - 12);
+      ctx.lineTo(pointer.x, pointer.y - 5);
+      ctx.moveTo(pointer.x, pointer.y + 5);
+      ctx.lineTo(pointer.x, pointer.y + 12);
+      ctx.stroke();
+    }
+
+    el.addEventListener("pointermove", function (event) {
+      var bounds = el.getBoundingClientRect();
+      pointer = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+      draw();
+    });
+    el.addEventListener("pointerleave", function () {
+      pointer = null;
+      draw();
+    });
+
+    measure();
+    if ("ResizeObserver" in window) new ResizeObserver(measure).observe(el);
+    else window.addEventListener("resize", measure);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(measure);
   }
-  var techs = document.querySelectorAll("[data-tech]");
-  var io = ("IntersectionObserver" in window) ? new IntersectionObserver(function (entries) {
-    entries.forEach(function (e) { if (e.isIntersecting) { decode(e.target); io.unobserve(e.target); } });
-  }, { threshold: 0.6 }) : null;
-  Array.prototype.forEach.call(techs, function (el) {
-    setup(el);
-    if (io) io.observe(el);
-    el.addEventListener("mouseenter", function () { decode(el); });
-  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-tech]"), setupTechText);
 
   /* Halftone reveal: the portrait is drawn as colored dots that sweep in, then fade to the painting. */
   var frame = $("arch"), img = $("kantImg"), cv = $("kantHalf");
