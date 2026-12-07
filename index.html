@@ -67,14 +67,15 @@ a { color: var(--gold); }
 
 /* Reading column */
 .section { position: relative; isolation: isolate; margin-block: 1.25rem; padding: 2rem; border-radius: 1rem; }
-.section::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(110deg, rgba(15, 10, 6, .88), rgba(15, 10, 6, .76)), var(--panel-image) center / cover no-repeat; }
-#idea { --panel-image: url("img/the%20idea.jpg"); }
-#roots { --panel-image: url("img/where%20rights%20come%20from.jpg"); }
-#right-ethics { --panel-image: url("img/right%20and%20ethics.jpg"); }
-#innate { --panel-image: url("img/the%20innate%20right.jpg"); }
-#acquired { --panel-image: url("img/aquaired%20rights.jpg"); }
-#state { --panel-image: url("img/why%20rights%20need%20a%20state.jpg"); }
-#limits { --panel-image: url("img/where%20it%20is%20contested.jpg"); }
+.section::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(110deg, rgba(15, 10, 6, .58), rgba(15, 10, 6, .68)), var(--panel-image) center / cover no-repeat; }
+#idea { --panel-image: url("the%20idea.jpg"); }
+#roots { --panel-image: url("where%20rights%20come%20from.jpg"); }
+#right-ethics { --panel-image: url("right%20and%20ethics.jpg"); }
+#innate { --panel-image: url("the%20innate%20right.jpg"); }
+#acquired { --panel-image: url("aquaired%20rights.jpg"); }
+#state { --panel-image: url("why%20rights%20need%20a%20state.jpg"); }
+#limits { --panel-image: url("where%20it%20is%20contested.jpg"); }
+.section .head, .section .copy { padding: 1rem 1.15rem; border-radius: .75rem; background: rgba(15, 10, 6, .82); box-shadow: 0 8px 26px rgba(0, 0, 0, .28); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
 .loc { margin: 0 0 .4rem; font: 500 .72rem/1.4 var(--caps); letter-spacing: .26em; text-transform: uppercase; color: var(--dim); }
 h2 { margin: 0 0 1rem; font: 400 clamp(2rem, 6vw, 2.7rem)/1.05 var(--black); color: var(--gold-hi); text-wrap: balance; }
 p { margin: 0 0 1rem; max-width: 60ch; }
